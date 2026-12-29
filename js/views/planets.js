@@ -6,8 +6,10 @@ import { BODIES, PLANETS, PLANET_VIEW, frName } from '../core/bodies.js';
 import { fmtTime, fmtDate, fmtNum, fmtMag, fmtDeg, fmtDistanceKm, cardinal, localParts, zonedToDate } from '../core/format.js';
 import { $, esc, fitCanvas, openSheet, seg } from '../ui.js';
 import { renderMoon, moonXY, MOON_LABELS, brightLimbPA } from '../moonrender.js';
+import { createGlobe, globeHTML } from '../globe.js';
 
 let A, D, app, root, timer, showLabels = true, tab = 'planetes';
+let stopGlobe = () => {};
 export async function mount(el, ctx) {
   app = ctx; root = el; [A, D] = await Promise.all([astro(), skyData()]);
   el.innerHTML = '<div class="wrap"><div class="row" style="margin-bottom:12px"><h1 style="margin:0">Planètes et Lune</h1><span class="spacer"></span><div id="plTabs"></div></div><div id="plBody"></div></div>';
@@ -16,7 +18,7 @@ export async function mount(el, ctx) {
   render();
 }
 export function onShow(p) { if (p?.tab) { tab = p.tab; render(); } start(); }
-export function onHide() { clearInterval(timer); }
+export function onHide() { clearInterval(timer); stopGlobe(); stopGlobe = () => {}; }
 function start() { clearInterval(timer); timer = setInterval(() => { if (tab === 'planetes') updateLive(); }, 5000); }
 
 function render() { tab === 'planetes' ? renderPlanets() : renderMoonView(); start(); }
@@ -56,9 +58,11 @@ function updateLive() {
   root.querySelectorAll('[data-p]').forEach(c => { const h = altAz(A, A.Body[c.dataset.p], now, o); c.querySelector('.live-alt').textContent = fmtDeg(h.alt, 1); c.querySelector('.live-az').textContent = h.alt > 0 ? 'au ' + cardinal(h.az, true) : 'sous l’horizon'; });
 }
 function details(p) {
+  stopGlobe();
   const r = planetData(p, new Date()); const b = BODIES[p]; const v = PLANET_VIEW[p]; const tz = app.tz();
-  const body = openSheet(frName(p), '<p>' + esc(b.facts) + '</p><dl class="kv"><dt>Diamètre</dt><dd>' + fmtNum(b.diam, 0) + ' km</dd><dt>Distance au Soleil</dt><dd>' + fmtNum(b.a, 2) + ' UA (moyenne)</dd><dt>Année</dt><dd>' + (b.period > 1000 ? fmtNum(b.period / 365.25, 1) + ' ans' : fmtNum(b.period, 1) + ' jours') + '</dd><dt>Jour</dt><dd>' + esc(b.day) + '</dd><dt>Lunes connues</dt><dd>' + b.moons + '</dd><dt>Distance actuelle</dt><dd>' + fmtDistanceKm(r.km) + '</dd><dt>Lumière</dt><dd>met ' + fmtNum(r.km / 299792.458 / 60, 1) + ' min à nous parvenir</dd><dt>Ce soir</dt><dd>' + (r.elong < 12 ? 'perdue dans l’éclat du Soleil' : (r.vis === 'morning' ? 'visible le matin' : 'visible le soir')) + ' · culmine à ' + fmtTime(r.transit, tz) + ' (' + fmtDeg(r.transitAlt) + ')</dd></dl>' +
-    '<h3>Ce que vous verrez vraiment</h3><dl class="kv"><dt>👁 Œil nu</dt><dd>' + esc(v.oeil) + '</dd><dt>🔭 Jumelles</dt><dd>' + esc(v.jumelles) + '</dd><dt>🔭 Télescope</dt><dd>' + esc(v.telescope) + '</dd></dl><div class="row" style="margin-top:12px"><button class="btn primary" id="toSky">Voir dans le ciel</button><button class="btn" id="to3d">Voir en 3D</button></div>');
+  const body = openSheet(frName(p), globeHTML(p) + '<p>' + esc(b.facts) + '</p><dl class="kv"><dt>Diamètre</dt><dd>' + fmtNum(b.diam, 0) + ' km</dd><dt>Distance au Soleil</dt><dd>' + fmtNum(b.a, 2) + ' UA (moyenne)</dd><dt>Année</dt><dd>' + (b.period > 1000 ? fmtNum(b.period / 365.25, 1) + ' ans' : fmtNum(b.period, 1) + ' jours') + '</dd><dt>Jour</dt><dd>' + esc(b.day) + '</dd><dt>Lunes connues</dt><dd>' + b.moons + '</dd><dt>Distance actuelle</dt><dd>' + fmtDistanceKm(r.km) + '</dd><dt>Lumière</dt><dd>met ' + fmtNum(r.km / 299792.458 / 60, 1) + ' min à nous parvenir</dd><dt>Ce soir</dt><dd>' + (r.elong < 12 ? 'perdue dans l’éclat du Soleil' : (r.vis === 'morning' ? 'visible le matin' : 'visible le soir')) + ' · culmine à ' + fmtTime(r.transit, tz) + ' (' + fmtDeg(r.transitAlt) + ')</dd></dl>' +
+    '<h3>Ce que vous verrez vraiment</h3><dl class="kv"><dt>👁 Œil nu</dt><dd>' + esc(v.oeil) + '</dd><dt>🔭 Jumelles</dt><dd>' + esc(v.jumelles) + '</dd><dt>🔭 Télescope</dt><dd>' + esc(v.telescope) + '</dd></dl><div class="row" style="margin-top:12px"><button class="btn primary" id="toSky">Voir dans le ciel</button><button class="btn" id="to3d">Voir en 3D</button></div>', () => { stopGlobe(); stopGlobe = () => {}; });
+  const gc = body.querySelector('[data-globe]'); if (gc) createGlobe(gc, p).then(stop => { stopGlobe = stop; });
   body.querySelector('#toSky').onclick = () => { document.querySelector('#sheetClose').click(); app.go('ciel', { target: { kind: 'body', id: p } }); };
   body.querySelector('#to3d').onclick = () => { document.querySelector('#sheetClose').click(); app.go('systeme', { focus: p }); };
 }
@@ -79,10 +83,12 @@ function renderMoonView() {
     '<h2 style="justify-content:center">' + esc(phaseName(m.angle)) + '</h2><div class="muted">Éclairée à ' + fmtNum(m.il.phase_fraction * 100, 1) + ' % · âge ' + fmtNum(m.age, 1) + ' jours</div><div class="row" style="justify-content:center;margin-top:10px"><label class="small" style="margin:0;display:flex;gap:8px;align-items:center"><input type="checkbox" id="lblTog" style="width:20px;min-height:20px"' + (showLabels ? ' checked' : '') + '> Afficher les mers et cratères</label></div><p class="tiny dim">Rendu calculé : phase, orientation du limbe éclairé et libration réelles ; relief stylisé. Nord en haut, comme à l’œil nu depuis l’hémisphère Nord.</p></section>' +
     '<section class="card"><h2>Données en direct</h2><dl class="kv"><dt>Hauteur</dt><dd>' + fmtDeg(m.h.alt, 1) + ' · ' + cardinal(m.h.az, true) + '</dd><dt>Lever</dt><dd>' + fmtTime(rise?.date, tz) + '</dd><dt>Coucher</dt><dd>' + fmtTime(set?.date, tz) + '</dd><dt>Distance</dt><dd>' + fmtNum(m.km, 0) + ' km</dd><dt>Diamètre apparent</dt><dd>' + fmtNum(m.diam, 1) + '′</dd><dt>Magnitude</dt><dd>' + fmtMag(m.il.mag) + '</dd><dt>Libration</dt><dd>' + fmtNum(m.lib.elon, 1) + '° en longitude, ' + fmtNum(m.lib.elat, 1) + '° en latitude</dd></dl><p class="small muted">La libration est le léger balancement apparent de la Lune : au fil du mois, on voit environ 59 % de sa surface.</p>' +
     '<h3>Prochaines phases</h3><div class="list">' + q.filter(x => +x.time.date > +now - 86400e3).slice(0, 5).map(x => '<div class="item" style="cursor:default"><span class="ic">' + ['🌑', '🌓', '🌕', '🌗'][x.quarter] + '</span><span class="main"><span class="t">' + QUARTERS[x.quarter] + '</span><span class="s">' + esc(fmtDate(x.time.date, tz)) + '</span></span><span class="r">' + fmtTime(x.time.date, tz) + '</span></div>').join('') + '</div></section></div>' +
+    '<section class="card globe-card" style="text-align:center;margin-top:14px"><h2 style="justify-content:center">La Lune en 3D</h2>' + globeHTML('Moon') + '</section>' +
     '<section class="card"><h2>Calendrier lunaire de ' + esc(fmtDate(now, tz, { month: 'long', year: 'numeric' })) + '</h2><div class="cal" id="moonCal"></div><p class="tiny dim">Aspect de la Lune chaque soir à 22 h.</p></section>' +
     '<section class="card"><h2>Les mers lunaires pour débuter</h2><p class="small">Les taches sombres visibles à l’œil nu sont d’immenses plaines de lave solidifiée, appelées « mers » par les premiers observateurs. Le meilleur moment pour observer le relief n’est pas la pleine Lune mais les jours autour des quartiers, quand les ombres sont longues près du terminateur.</p><div class="list">' + MOON_LABELS.filter(x => x[3]).map(x => '<div class="item" style="cursor:default"><span class="ic">🌕</span><span class="main"><span class="t">' + esc(x[0]) + '</span><span class="s">' + esc(x[3]) + '</span></span></div>').join('') + '</div></section>';
   const c = $('#bigMoon', root); const size = Math.round(Math.min(300, window.innerWidth * 0.78) * Math.min(2, devicePixelRatio || 1));
   requestAnimationFrame(() => { renderMoon(size, { phaseAngle: m.il.phase_angle, chi: m.chi, elon: m.lib.elon, elat: m.lib.elat, earthshine: 0.07 }, c); drawLabels(m); drawCalendar(); });
+  stopGlobe(); const mg = root.querySelector('[data-globe]'); if (mg) createGlobe(mg, 'Moon').then(stop => { stopGlobe = stop; });
   $('#lblTog', root).onchange = e => { showLabels = e.target.checked; drawLabels(m); };
 }
 function drawLabels(m) {

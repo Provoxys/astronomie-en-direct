@@ -1,5 +1,5 @@
 // Service worker : coquille de l'application hors ligne.
-const VERSION = 'astro-v2';
+const VERSION = 'astro-v3';
 const SHELL = [
  "./",
  "index.html",
@@ -12,6 +12,12 @@ const SHELL = [
  "data/milkyway.json",
  "data/stars.json",
  "icons/icon-192.png",
+ "textures/jupiter.jpg",
+ "textures/mars.jpg",
+ "textures/moon.jpg",
+ "textures/neptune.jpg",
+ "textures/saturn.jpg",
+ "textures/venus.jpg",
  "icons/icon-512.png",
  "icons/icon.svg",
  "icons/maskable-512.png",
@@ -30,6 +36,7 @@ const SHELL = [
  "js/core/live.js",
  "js/core/night.js",
  "js/core/observe.js",
+ "js/globe.js",
  "js/data.js",
  "js/lib.js",
  "js/moonrender.js",
