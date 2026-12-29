@@ -27,6 +27,18 @@ export const app = {
 };
 window.__app = app;
 const pending = {};
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Micro-animations au toucher et légère vibration sur les actions principales (désactivées si mouvement réduit).
+const TAP_SEL = 'button, .btn, .pill, .item, .card[data-p], .card.clickable, .tabbar a, .sidenav a, .more-panel a, .seg button, summary, [role=button]';
+let lastVibe = -1e9;
+const HAPTIC_SEL = '.tabbar a, .tabbar button, .sidenav a, .more-panel a, .btn, .pill, .item, .card[data-p], .seg button';
+document.addEventListener('pointerdown', e => {
+  const t = e.target.closest?.(TAP_SEL); if (!t || reducedMotion()) return;
+  t.classList.remove('tap'); void t.offsetWidth; t.classList.add('tap');
+  setTimeout(() => t.classList.remove('tap'), 320);
+  if (navigator.vibrate && e.target.closest(HAPTIC_SEL)) { const t0 = performance.now(); if (t0 - lastVibe > 80) { lastVibe = t0; try { navigator.vibrate(10); } catch {} } }
+}, { passive: true });
 const mounted = {};
 let current = null;
 
@@ -38,14 +50,21 @@ async function show(view) {
   $('#moreBtn').classList.toggle('active', !['ciel', 'soiree', 'planetes', 'iss'].includes(view));
   $('#morePanel').hidden = true; $('#moreBtn').setAttribute('aria-expanded', 'false');
   document.title = TITLES[view] + ' — Astronomie en direct';
-  if (current && current !== view && mounted[current]) { mounted[current].el.classList.remove('active'); mounted[current].mod.onHide?.(); }
+  const order = Object.keys(TITLES);
+  const dir = current && current !== view ? (order.indexOf(view) >= order.indexOf(current) ? 1 : -1) : 1;
+  if (current && current !== view && mounted[current]) {
+    const prev = mounted[current].el;
+    prev.classList.remove('active', 'from-next', 'from-prev');
+    if (!reducedMotion()) { prev.classList.remove('to-next', 'to-prev'); prev.classList.add(dir > 0 ? 'to-prev' : 'to-next'); setTimeout(() => prev.classList.remove('to-next', 'to-prev'), 300); }
+    mounted[current].mod.onHide?.();
+  }
   current = view;
   if (!mounted[view]) {
     const el = document.createElement('section'); el.className = 'view'; el.id = 'view-' + view; el.setAttribute('aria-label', TITLES[view]);
     el.innerHTML = '<div class="wrap"><div class="skeleton" style="height:180px"></div></div>';
     $('#views').append(el);
     mounted[view] = { el, mod: null };
-    requestAnimationFrame(() => el.classList.add('active'));
+    requestAnimationFrame(() => { if (!reducedMotion() && dir < 0) el.classList.add('from-prev'); else if (!reducedMotion()) el.classList.add('from-next'); el.classList.add('active'); });
     try {
       const mod = await VIEWS[view]();
       mounted[view].mod = mod; el.innerHTML = '';
@@ -55,7 +74,12 @@ async function show(view) {
       el.innerHTML = '<div class="wrap"><div class="card error"><h2>Module indisponible</h2><p>' + esc(e.message || String(e)) + '</p><button class="btn" onclick="location.reload()">Réessayer</button></div></div>';
       delete mounted[view]; return;
     }
-  } else mounted[view].el.classList.add('active');
+  } else {
+    const el = mounted[view].el;
+    el.classList.remove('to-next', 'to-prev', 'from-next', 'from-prev');
+    if (!reducedMotion()) { el.classList.add(dir > 0 ? 'from-next' : 'from-prev'); void el.offsetWidth; }
+    el.classList.add('active');
+  }
   if (current === view) mounted[view].mod?.onShow?.(pending[view]);
   delete pending[view];
 }

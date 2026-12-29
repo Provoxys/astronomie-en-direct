@@ -268,3 +268,17 @@ table.t th{color:var(--muted);font-weight:600;font-size:.78rem;text-transform:up
 .globe3d{width:min(100%,420px);aspect-ratio:1;display:grid;place-items:center;border-radius:18px;background:radial-gradient(circle at 50% 45%,rgba(60,80,160,.28),rgba(4,6,20,.2) 70%)}
 .globe3d canvas{display:block;max-width:100%;border-radius:18px}
 .globe-cap{text-align:center;margin:6px 0 0}
+
+/* v2 : transitions entre modules (~250 ms), micro-animations au toucher */
+.view.active.from-next{animation:viewNext .25s cubic-bezier(.2,.8,.2,1)}
+.view.active.from-prev{animation:viewPrev .25s cubic-bezier(.2,.8,.2,1)}
+.view.active:not(.from-next):not(.from-prev){animation-duration:.25s}
+@keyframes viewNext{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+@keyframes viewPrev{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+.view.to-prev{opacity:0;transform:translateX(-16px);visibility:visible;transition:opacity .22s ease,transform .22s ease,visibility 0s linear .22s}
+.view.to-next{opacity:0;transform:translateX(16px);visibility:visible;transition:opacity .22s ease,transform .22s ease,visibility 0s linear .22s}
+@keyframes tapPulse{0%{transform:scale(1)}40%{transform:scale(.955)}100%{transform:scale(1)}}
+.tap{animation:tapPulse .3s ease-out}
+.card[data-p],.card.clickable{transition:transform .15s ease,border-color .2s}
+@media (hover:hover){.card[data-p]:hover,.item:hover{border-color:rgba(255,207,107,.45)}}
+@media (prefers-reduced-motion:reduce){.view.active,.view.to-next,.view.to-prev,.tap{animation:none!important;transition:none!important}}
