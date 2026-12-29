@@ -1,0 +1,54 @@
+{
+  "name": "Astronomie en direct",
+  "short_name": "Astro direct",
+  "description": "Le ciel en temps réel : carte du ciel, soirée, planètes, ISS, événements, catalogue, 3D et guide du débutant.",
+  "lang": "fr",
+  "dir": "ltr",
+  "start_url": "./#soiree",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050816",
+  "theme_color": "#060a18",
+  "categories": [
+    "education",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ce soir",
+      "url": "./#soiree"
+    },
+    {
+      "name": "Ciel en direct",
+      "url": "./#ciel"
+    },
+    {
+      "name": "ISS",
+      "url": "./#iss"
+    }
+  ]
+}

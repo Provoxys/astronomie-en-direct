@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Astronomie en direct — le ciel en temps réel</title>
+<meta name="description" content="Carte du ciel animée, planificateur de soirée, planètes, Lune, ISS, événements, catalogue Messier, Système solaire 3D et guide du débutant. Gratuit, en français, sans publicité ni compte.">
+<meta name="theme-color" content="#060a18">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Astro direct">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <a class="brand" href="#ciel" aria-label="Accueil : ciel en direct">
+      <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="bg1" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#2b3c7a"/><stop offset="1" stop-color="#070b1c"/></radialGradient></defs><circle cx="32" cy="32" r="30" fill="url(#bg1)"/><path d="M14 40 Q32 20 50 26" stroke="#ffcf6b" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="44" cy="22" r="6.5" fill="#ffe7a8"/><circle cx="20" cy="18" r="1.6" fill="#fff"/><circle cx="26" cy="46" r="1.2" fill="#cfe3ff"/><circle cx="48" cy="44" r="1.4" fill="#fff"/></svg>
+      <span class="brand-text"><strong>Astronomie</strong> en direct</span>
+    </a>
+    <button class="chip loc-chip" id="locBtn" aria-label="Changer de lieu"><span aria-hidden="true">📍</span> <span id="locName">Paris</span></button>
+    <div class="clock" id="clock" aria-live="off">--:--</div>
+    <button class="icon-btn" id="redBtn" aria-pressed="false" title="Mode vision nocturne (rouge)" aria-label="Mode vision nocturne rouge"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg></button>
+    <button class="icon-btn" id="settingsBtn" title="Réglages" aria-label="Réglages"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.6a7 7 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
+  </header>
+
+  <nav class="sidenav" id="nav" aria-label="Navigation principale">
+    <a href="#ciel" data-view="ciel"><span class="ni">✦</span><span>Ciel en direct</span></a>
+    <a href="#soiree" data-view="soiree"><span class="ni">☾</span><span>Ce soir</span></a>
+    <a href="#planetes" data-view="planetes"><span class="ni">♃</span><span>Planètes et Lune</span></a>
+    <a href="#iss" data-view="iss"><span class="ni">🛰</span><span>ISS et satellites</span></a>
+    <a href="#evenements" data-view="evenements"><span class="ni">📅</span><span>Événements</span></a>
+    <a href="#catalogue" data-view="catalogue"><span class="ni">🔭</span><span>Catalogue</span></a>
+    <a href="#systeme" data-view="systeme"><span class="ni">☉</span><span>Système solaire 3D</span></a>
+    <a href="#apprendre" data-view="apprendre"><span class="ni">🎓</span><span>Apprendre</span></a>
+    <a href="#journal" data-view="journal"><span class="ni">📓</span><span>Journal</span></a>
+  </nav>
+
+  <main id="views" tabindex="-1"></main>
+
+  <nav class="tabbar" id="tabbar" aria-label="Onglets">
+    <a href="#ciel" data-view="ciel"><span class="ti">✦</span><span>Ciel</span></a>
+    <a href="#soiree" data-view="soiree"><span class="ti">☾</span><span>Ce soir</span></a>
+    <a href="#planetes" data-view="planetes"><span class="ti">♃</span><span>Planètes</span></a>
+    <a href="#iss" data-view="iss"><span class="ti">🛰</span><span>ISS</span></a>
+    <button id="moreBtn" aria-haspopup="true" aria-expanded="false"><span class="ti">☰</span><span>Plus</span></button>
+  </nav>
+</div>
+
+<div class="more-panel" id="morePanel" hidden>
+  <div class="more-grid">
+    <a href="#evenements" data-view="evenements"><span>📅</span>Événements</a>
+    <a href="#catalogue" data-view="catalogue"><span>🔭</span>Catalogue</a>
+    <a href="#systeme" data-view="systeme"><span>☉</span>Système solaire 3D</a>
+    <a href="#apprendre" data-view="apprendre"><span>🎓</span>Apprendre</a>
+    <a href="#journal" data-view="journal"><span>📓</span>Journal</a>
+  </div>
+</div>
+
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <header class="sheet-head"><h2 id="sheetTitle"></h2><button class="icon-btn" id="sheetClose" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></header>
+  <div class="sheet-body" id="sheetBody"></div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="redfilter" aria-hidden="true"></div>
+<noscript><p class="noscript">Cette application nécessite JavaScript.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
