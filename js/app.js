@@ -2,13 +2,14 @@
 import { $, $$, openSheet, closeSheet, toast, esc } from './ui.js';
 import { fmtTime, DEFAULT_TZ } from './core/format.js';
 import * as notify from './notify.js';
+import * as ambient from './ambient.js';
 
 const VIEWS = {
   ciel: () => import('./views/sky.js'), soiree: () => import('./views/tonight.js'), planetes: () => import('./views/planets.js'),
   iss: () => import('./views/iss.js'), evenements: () => import('./views/events.js'), catalogue: () => import('./views/catalog.js'),
-  systeme: () => import('./views/solar3d.js'), apprendre: () => import('./views/learn.js'), journal: () => import('./views/journal.js')
+  systeme: () => import('./views/solar3d.js'), apprendre: () => import('./views/learn.js'), journal: () => import('./views/journal.js'), direct: () => import('./views/live.js'), defis: () => import('./views/challenges.js')
 };
-const TITLES = { ciel: 'Ciel en direct', soiree: 'Ce soir', planetes: 'Planètes et Lune', iss: 'ISS et satellites', evenements: 'Événements', catalogue: 'Catalogue', systeme: 'Système solaire 3D', apprendre: 'Apprendre', journal: 'Journal' };
+const TITLES = { ciel: 'Ciel en direct', soiree: 'Ce soir', planetes: 'Planètes et Lune', iss: 'ISS et satellites', evenements: 'Événements', catalogue: 'Catalogue', systeme: 'Système solaire 3D', apprendre: 'Apprendre', journal: 'Journal', direct: 'En direct', defis: 'Défis et visite guidée' };
 const DEFAULT_LOC = { lat: 48.8566, lon: 2.3522, elev: 35, name: 'Paris', tz: 'Europe/Paris', source: 'défaut' };
 
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
@@ -102,6 +103,7 @@ function geolocate(explicit) {
 function settingsSheet() {
   const lv = app.state.level; const perm = notify.permission();
   const body = openSheet('Réglages', '<h3>Votre niveau / instrument</h3><p class="muted small">Adapte les suggestions « Que regarder ce soir ».</p><div id="lvSeg"></div>' +
+    '<h3 style="margin-top:18px">Fond sonore spatial</h3><p class="muted small">Nappes lentes, bourdon doux et carillons générés en direct par votre appareil (aucun fichier audio). Désactivé par défaut.</p><div class="row"><button class="btn" id="sndToggle"></button></div><label for="sndVol">Volume : <strong id="sndVolV"></strong></label><input type="range" id="sndVol" min="0" max="100" step="1"><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="sndChimes" style="width:22px;min-height:22px"> Carillons aléatoires et sons lors des sélections</label>' +
     '<h3 style="margin-top:18px">Rappels</h3><p class="muted small">' + (perm === 'unsupported' ? 'Ce navigateur ne gère pas les notifications. Sur iPhone, ajoutez d’abord l’application à l’écran d’accueil (iOS 16.4 ou plus). Vous pouvez toujours exporter les événements vers votre agenda (.ics), avec alarme.' : perm === 'granted' ? 'Notifications activées. Les rappels sont déclenchés par l’application : gardez-la ouverte ou récemment utilisée. Pour un rappel garanti, ajoutez aussi l’événement à votre agenda (.ics).' : 'Activez les notifications pour recevoir des rappels de passages de l’ISS et d’événements (application ouverte ou récemment utilisée). Rien n’est envoyé à un serveur.') + '</p>' +
     (perm === 'default' || perm === 'denied' ? '<button class="btn" id="notifBtn">🔔 Activer les notifications</button>' : '') +
     '<div id="remList" class="list" style="margin-top:10px"></div>' +
@@ -110,17 +112,25 @@ function settingsSheet() {
   const segEl = document.createElement('div'); segEl.className = 'seg';
   ['Œil nu', 'Jumelles', 'Télescope'].forEach((t, i) => { const b = document.createElement('button'); b.textContent = t; b.className = i === lv ? 'on' : ''; b.onclick = () => { app.setLevel(i); [...segEl.children].forEach((c, j) => c.className = j === i ? 'on' : ''); toast('Niveau : ' + t); }; segEl.append(b); });
   body.querySelector('#lvSeg').append(segEl);
+  const sndUI = () => { const p = ambient.getPrefs(); const t = body.querySelector('#sndToggle'); if (!t) return; t.textContent = p.enabled ? '🔊 Désactiver le fond sonore' : '🔈 Activer le fond sonore'; body.querySelector('#sndVol').value = Math.round(p.volume * 100); body.querySelector('#sndVolV').textContent = Math.round(p.volume * 100) + ' %'; body.querySelector('#sndChimes').checked = p.chimes; renderSoundBtn(); };
+  sndUI();
+  body.querySelector('#sndToggle').onclick = async () => { await ambient.toggle(); sndUI(); toast(ambient.getPrefs().enabled ? 'Fond sonore activé' : 'Fond sonore désactivé'); };
+  body.querySelector('#sndVol').oninput = e => { ambient.setVolume(+e.target.value / 100); sndUI(); };
+  body.querySelector('#sndChimes').onchange = e => ambient.setChimes(e.target.checked);
   const nb = body.querySelector('#notifBtn'); if (nb) nb.onclick = async () => { if (await notify.enable()) { toast('Notifications activées'); settingsSheet(); } };
   const rl = notify.list();
   body.querySelector('#remList').innerHTML = rl.length ? rl.map(r => '<div class="item"><span class="ic">🔔</span><span class="main"><span class="t">' + esc(r.title) + '</span><span class="s">' + new Date(r.at).toLocaleString('fr-FR', { timeZone: app.tz(), dateStyle: 'medium', timeStyle: 'short' }) + '</span></span></div>').join('') : '';
 }
 
+function renderSoundBtn() { const on = ambient.getPrefs().enabled; const b = $('#soundBtn'); if (!b) return; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Désactiver le fond sonore spatial' : 'Activer le fond sonore spatial'); b.title = on ? 'Fond sonore : activé' : 'Fond sonore : désactivé'; }
 function setRed(on) { app.state.red = on; store('astro.red', on); document.documentElement.classList.toggle('red', on); $('#redBtn').setAttribute('aria-pressed', String(on)); document.querySelector('meta[name=theme-color]').content = on ? '#200000' : '#060a18'; }
 
 function init() {
   renderLoc(); setRed(app.state.red);
   $('#locBtn').onclick = locationSheet;
   $('#settingsBtn').onclick = settingsSheet;
+  ambient.initAmbient(); renderSoundBtn(); ambient.onChange(renderSoundBtn);
+  $('#soundBtn').onclick = async () => { const on = await ambient.toggle(); toast(on ? 'Fond sonore spatial activé' : 'Fond sonore désactivé'); };
   $('#redBtn').onclick = () => { setRed(!app.state.red); toast(app.state.red ? 'Vision nocturne activée' : 'Vision nocturne désactivée'); };
   $('#sheetClose').onclick = closeSheet; $('#sheetBackdrop').onclick = closeSheet;
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); $('#morePanel').hidden = true; } });

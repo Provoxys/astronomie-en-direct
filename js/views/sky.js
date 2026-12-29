@@ -7,11 +7,14 @@ import { fmtTime, fmtDate, fmtMag, fmtDeg, cardinal, fmtNum, fmtDistanceKm, fmtR
 import { BODIES, PLANETS, PLANET_VIEW, frName } from '../core/bodies.js';
 import { renderMoon, brightLimbPA } from '../moonrender.js';
 import { HOPS, computeStarHop, whatYouSee, equipmentLabel, difficulty } from '../core/catalog.js';
+import { satellite } from '../lib.js';
+import * as fx from '../skyfx.js';
+import * as ambient from '../ambient.js';
 
 let A, D, app, root, canvas, ctx, W = 0, H = 0, dpr = 1;
 const S = { az: 180, alt: 30, fov: 110, sim: Date.now(), live: true, speed: 1, playing: true, selected: null, compass: false,
-  layers: { lines: true, names: true, grid: false, ecl: true, milky: true, dso: true, atm: true, labels: true } };
-let running = false, lastT = 0, precYear = null, PM = null, starsDate = [];
+  layers: { lines: true, names: true, grid: false, ecl: true, milky: true, dso: true, atm: true, labels: true, meteors: true, sats: true } };
+let running = false, lastT = 0, fxDt = 0.016, inertia = null, arStream = null, precYear = null, PM = null, starsDate = [];
 let bodies = [], bodiesAt = 0, hits = [], moonSprite = null, moonKey = '';
 const SPEEDS = [-3600, -600, -60, 1, 60, 600, 3600, 86400];
 const SPEED_LBL = { '-3600': '−1 h/s', '-600': '−10 min/s', '-60': '−1 min/s', '1': 'Temps réel', '60': '1 min/s', '600': '10 min/s', '3600': '1 h/s', '86400': '1 j/s' };
@@ -21,10 +24,12 @@ export async function mount(el, ctxApp) {
   try { S.layers = { ...S.layers, ...JSON.parse(localStorage.getItem('astro.sky.layers') || '{}') }; } catch {}
   el.innerHTML = '<div class="sky-wrap" id="skyWrap"><canvas id="skyCanvas" aria-label="Carte du ciel interactive" role="img"></canvas>' +
     '<div class="sky-ui top"><div class="sky-search"><input id="skySearch" type="search" placeholder="Chercher un astre…" aria-label="Chercher un astre" autocomplete="off"><div class="sky-results glass" id="skyResults" hidden></div></div>' +
-    '<div class="sky-tools glass"><button class="pill" id="zIn" aria-label="Zoomer">＋</button><button class="pill" id="zOut" aria-label="Dézoomer">－</button><button class="pill" id="compassBtn" aria-label="Mode boussole" title="Mode boussole">🧭</button><button class="pill" id="layersBtn" aria-label="Calques" title="Calques">◐</button><button class="pill" id="exportBtn" aria-label="Exporter la carte de ce soir" title="Carte du ciel de ce soir">⤓</button></div></div>' +
+    '<div class="sky-tools glass"><button class="pill" id="zIn" aria-label="Zoomer">＋</button><button class="pill" id="zOut" aria-label="Dézoomer">－</button><button class="pill" id="compassBtn" aria-label="Mode boussole" title="Mode boussole">🧭</button><button class="pill" id="layersBtn" aria-label="Calques" title="Calques">◐</button><button class="pill" id="exportBtn" aria-label="Exporter la carte de ce soir" title="Carte du ciel de ce soir">⤓</button><button class="pill" id="arBtn" aria-label="Mode réalité augmentée (caméra)" title="Réalité augmentée">📷</button></div></div>' +
     '<div class="sky-ui bottom"><div id="skyInfo" class="glass" hidden style="flex:1 1 100%;padding:10px 12px"></div>' +
-    '<div class="sky-time glass"><button class="pill" id="tBack" aria-label="Ralentir / reculer">⏪</button><button class="pill" id="tPlay" aria-label="Pause">❚❚</button><button class="pill" id="tFwd" aria-label="Accélérer">⏩</button><button class="when" id="tWhen" style="background:none;border:0;cursor:pointer" aria-label="Choisir la date">--</button><span class="badge" id="tSpeed">Temps réel</span><button class="pill" id="tNow" hidden>Maintenant</button></div></div></div>';
-  canvas = $('#skyCanvas', el); ctx = canvas.getContext('2d', { alpha: false });
+    '<div class="sky-time glass"><button class="pill" id="tBack" aria-label="Ralentir / reculer">⏪</button><button class="pill" id="tPlay" aria-label="Pause">❚❚</button><button class="pill" id="tFwd" aria-label="Accélérer">⏩</button><button class="when" id="tWhen" style="background:none;border:0;cursor:pointer" aria-label="Choisir la date">--</button><span class="badge" id="tSpeed">Temps réel</span><button class="pill" id="tNow" hidden>Maintenant</button></div><div class="sky-slider glass"><input type="range" id="tSlide" min="-720" max="720" step="1" value="0" aria-label="Décaler l’heure (minutes)"><span class="tiny" id="tSlideV">± 0 min</span></div></div>' +
+    '<video id="skyCam" playsinline muted autoplay hidden aria-hidden="true"></video><div class="ar-msg glass" id="arMsg" hidden></div>';
+  canvas = $('#skyCanvas', el); ctx = canvas.getContext('2d', { alpha: true });
+  fx.loadShowers(); fx.loadSatellites(satellite);
   [A, D] = await Promise.all([astro(), skyData()]);
   bindUI(); resize(); framed = true; frameInitial();
   new ResizeObserver(() => { resize(); if (!framed) { framed = true; frameInitial(); } }).observe($('#skyWrap', el));
@@ -34,7 +39,7 @@ export async function mount(el, ctxApp) {
   start();
 }
 export function onShow(params) { start(); if (params?.target) focusTarget(params.target); }
-export function onHide() { running = false; stopCompass(); }
+export function onHide() { running = false; stopCompass(); if (S.ar) stopAR(); }
 
 function start() { if (running) return; running = true; lastT = performance.now(); requestAnimationFrame(frame); }
 let framed = false;
@@ -93,6 +98,8 @@ function frame(t) {
   const dt = Math.min(0.25, (t - lastT) / 1000); lastT = t;
   if (S.live) S.sim = Date.now(); else if (S.playing) S.sim += dt * 1000 * S.speed;
   if (anim) stepAnim(t);
+  if (inertia && !ptrs.size && !S.compass) stepInertia(dt);
+  fxDt = dt;
   draw(t / 1000);
   requestAnimationFrame(frame);
 }
@@ -117,9 +124,20 @@ function draw(tSec, target) {
   const top = mix([4, 7, 22], [38, 96, 178], day), bottom = mix([12, 18, 48], [130, 175, 225], day);
   if (atm && sunAlt > -18 && sunAlt < 2) { const tw = 1 - Math.abs(sunAlt + 6) / 12; bottom[0] += 60 * tw; bottom[1] += 25 * tw; }
   g.addColorStop(0, 'rgb(' + top.map(Math.round) + ')'); g.addColorStop(1, 'rgb(' + bottom.map(Math.round) + ')');
-  c.fillStyle = tgt.chart ? '#050a1e' : g; c.fillRect(0, 0, tgt.W, tgt.H);
+  if (S.ar && !tgt.chart) { c.clearRect(0, 0, tgt.W, tgt.H); c.fillStyle = 'rgba(3,6,20,.28)'; c.fillRect(0, 0, tgt.W, tgt.H); }
+  else { c.fillStyle = tgt.chart ? '#050a1e' : g; c.fillRect(0, 0, tgt.W, tgt.H); }
   if (tgt.chart) { c.save(); c.beginPath(); c.arc(cx, cy, 2 * k * Math.tan(45 * DEG), 0, 7); c.clip(); const rg = c.createRadialGradient(cx, cy, 0, cx, cy, 2 * k); rg.addColorStop(0, '#0b1440'); rg.addColorStop(1, '#070c28'); c.fillStyle = rg; c.fill(); }
   const limit = tgt.chart ? 5 : clamp(4.6 + (110 - tgt.fov) / 18, 4.6, 6.5) - (atm ? clamp((sunAlt + 18) / 3, 0, 6) : 0);
+  if (atm && !S.ar && sunAlt > -18 && sunAlt < 8) {
+    const sp = project(horVec(((Math.atan2(sunH[0], sunH[1]) * RAD) + 360) % 360, 0));
+    const tw = clamp(1 - Math.abs(sunAlt + 4) / 14, 0, 1);
+    if (sp[2] > -0.2) {
+      const rg = c.createRadialGradient(sp[0], sp[1], 0, sp[0], sp[1], Math.max(tgt.W, tgt.H) * 0.7);
+      const warm = sunAlt > -6 ? '255,170,90' : '255,120,110';
+      rg.addColorStop(0, 'rgba(' + warm + ',' + (0.42 * tw) + ')'); rg.addColorStop(0.45, 'rgba(200,110,150,' + (0.16 * tw) + ')'); rg.addColorStop(1, 'rgba(40,40,120,0)');
+      c.fillStyle = rg; c.fillRect(0, 0, tgt.W, tgt.H);
+    }
+  }
   // Voie lactée
   if (S.layers.milky && limit > 3.5) {
     c.fillStyle = 'rgba(170,185,255,' + (0.045 * clamp((limit - 3.5) / 2, 0, 1)) + ')';
@@ -195,6 +213,12 @@ function draw(tSec, target) {
   }
   // Sélection
   if (S.selected && !tgt.chart) { const v = selVec(S.selected, toH); if (v) { const p = project(v); if (p[2] > -0.5) { c.strokeStyle = '#ffcf6b'; c.lineWidth = 2; const rr = 16 + Math.sin(tSec * 4) * 2; c.beginPath(); c.arc(p[0], p[1], rr, 0, 7); c.stroke(); for (let q = 0; q < 4; q++) { const an = q * Math.PI / 2 + Math.PI / 4; c.beginPath(); c.moveTo(p[0] + Math.cos(an) * (rr + 3), p[1] + Math.sin(an) * (rr + 3)); c.lineTo(p[0] + Math.cos(an) * (rr + 10), p[1] + Math.sin(an) * (rr + 10)); c.stroke(); } } } }
+  if (!tgt.chart) {
+    fx.drawMeteors(c, tgt.W, tgt.H, fxDt, date, sunAlt, S.layers.meteors);
+    fx.drawSatellites(c, project, date, { lat: L.lat, lon: L.lon, elev: L.elev }, sunAlt, S.layers.sats, hits, tSec);
+    for (const b of bodies) { const hb = toH(b.v); const pb = project(hb); fx.trackRise(b.id, Math.asin(hb[2]) * RAD, pb[0], pb[1]); }
+    fx.drawPulses(c, fxDt);
+  }
   // Sol et horizon
   drawGround(c, project, tgt, day);
   if (tgt.chart) c.restore();
@@ -336,11 +360,16 @@ function bindUI() {
     if (gesture.type === 'pan' && ptrs.size === 1 && !S.compass) {
       const k = (Math.min(W, H) / 2) / (2 * Math.tan(S.fov * DEG / 4)); const dpp = RAD / k;
       const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y; gesture.moved = Math.max(gesture.moved, Math.hypot(dx, dy));
+      const paz = S.az, palt = S.alt;
       S.az = norm360(gesture.az - dx * dpp / Math.max(0.25, Math.cos(S.alt * DEG))); S.alt = clamp(gesture.alt + dy * dpp, -30, 90);
+      const now = performance.now(); const dtp = Math.max(8, now - (gesture.vt || now - 16)) / 1000;
+      gesture.vaz = (((S.az - paz + 540) % 360) - 180) / dtp; gesture.valt = (S.alt - palt) / dtp; gesture.vt = now;
+      inertia = null;
     } else if (gesture.type === 'pinch' && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); S.fov = clamp(gesture.fov * gesture.d / Math.max(10, d), 2, 180); }
   });
   const up = e => {
     if (gesture?.type === 'pan' && ptrs.size === 1 && gesture.moved < 8 && performance.now() - gesture.t < 500) pick(e.clientX, e.clientY);
+    if (gesture?.type === 'pan' && ptrs.size === 1 && gesture.moved >= 8 && gesture.vt && performance.now() - gesture.vt < 80 && !reduced) { inertia = { vaz: gesture.vaz || 0, valt: gesture.valt || 0 }; }
     ptrs.delete(e.pointerId); if (ptrs.size === 0) gesture = null; else if (ptrs.size === 1) { const [p] = [...ptrs.values()]; gesture = { type: 'pan', x: p.x, y: p.y, t: 0, moved: 99, az: S.az, alt: S.alt }; }
   };
   wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', up);
@@ -350,6 +379,11 @@ function bindUI() {
   $('#tFwd', root).onclick = () => stepSpeed(+1); $('#tBack', root).onclick = () => stepSpeed(-1);
   $('#tNow', root).onclick = () => { S.live = true; S.speed = 1; S.playing = true; timeUI(); };
   $('#tWhen', root).onclick = dateSheet;
+  $('#arBtn', root).onclick = toggleAR;
+  const slide = $('#tSlide', root); let slideBase = 0;
+  slide.onpointerdown = () => { slideBase = S.live ? Date.now() : S.sim; };
+  slide.oninput = () => { const m = +slide.value; if (!slideBase) slideBase = S.live ? Date.now() : S.sim; S.live = false; S.playing = false; S.sim = slideBase + m * 60000; $('#tSlideV', root).textContent = (m > 0 ? '+ ' : m < 0 ? '− ' : '± ') + Math.abs(m) + ' min'; timeUI(); };
+  slide.onchange = () => { slide.value = 0; slideBase = 0; $('#tSlideV', root).textContent = '± 0 min'; };
   $('#layersBtn', root).onclick = layersSheet; $('#compassBtn', root).onclick = toggleCompass; $('#exportBtn', root).onclick = exportChart;
   const inp = $('#skySearch', root), res = $('#skyResults', root);
   inp.oninput = () => { const q = normalize(inp.value); if (q.length < 1) { res.hidden = true; return; } const list = searchAll(q).slice(0, 8); res.hidden = !list.length; res.innerHTML = list.map((o, i) => '<button data-i="' + i + '">' + esc(objName(o)) + ' <span class="tiny muted">' + esc(objSub(o)) + '</span></button>').join(''); res.querySelectorAll('button').forEach(b => b.onclick = () => { focusTarget(list[+b.dataset.i]); res.hidden = true; inp.value = ''; inp.blur(); }); };
@@ -391,6 +425,7 @@ function pick(x, y) {
   let best = null;
   for (const h of hits) { const d = Math.hypot(h.x - px, h.y - py); if (d <= h.r + 8) { const s = d + h.pri * 2; if (!best || s < best.s) best = { s, o: h.o }; } }
   S.selected = best ? best.o : null; infoFor = null;
+  if (S.selected) { ambient.tapTone(S.selected.id === 'Moon' ? 'moon' : S.selected.kind === 'body' ? 'planet' : 'star'); try { navigator.vibrate?.(12); } catch {} }
 }
 function stepSpeed(dir) {
   if (S.live) { S.live = false; S.playing = true; S.speed = 1; }
@@ -412,7 +447,7 @@ function dateSheet() {
   b.querySelector('#dNow').onclick = () => { S.live = true; S.speed = 1; S.playing = true; timeUI(); document.querySelector('#sheetClose').click(); };
 }
 function layersSheet() {
-  const L = [['lines', 'Lignes des constellations'], ['names', 'Noms des constellations'], ['labels', 'Noms des étoiles'], ['milky', 'Voie lactée'], ['dso', 'Objets du ciel profond (Messier)'], ['ecl', 'Écliptique'], ['grid', 'Grille hauteur/azimut'], ['atm', 'Atmosphère et sol (jour/nuit)']];
+  const L = [['lines', 'Lignes des constellations'], ['names', 'Noms des constellations'], ['labels', 'Noms des étoiles'], ['milky', 'Voie lactée'], ['dso', 'Objets du ciel profond (Messier)'], ['ecl', 'Écliptique'], ['grid', 'Grille hauteur/azimut'], ['atm', 'Atmosphère et sol (jour/nuit)'], ['meteors', 'Étoiles filantes (animées)'], ['sats', 'ISS et satellites en direct']];
   const b = openSheet('Affichage', '<div class="list">' + L.map(([k, t]) => '<label class="item" style="margin:0"><input type="checkbox" data-k="' + k + '"' + (S.layers[k] ? ' checked' : '') + ' style="width:22px;min-height:22px"> <span class="main">' + t + '</span></label>').join('') + '</div><p class="small muted" style="margin-top:12px">Glissez pour vous déplacer, pincez ou utilisez la molette pour zoomer, touchez un astre pour sa fiche.</p>');
   b.querySelectorAll('input').forEach(i => i.onchange = () => { S.layers[i.dataset.k] = i.checked; localStorage.setItem('astro.sky.layers', JSON.stringify(S.layers)); });
 }
@@ -472,4 +507,38 @@ async function exportChart() {
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   const how = await shareOrDownload('carte-du-ciel-' + localParts(when, tz).date + '.png', blob, 'Le ciel de ce soir');
   if (how !== 'annulé') toast('Carte du ciel ' + how + 'e');
+}
+
+function stepInertia(dt) {
+  S.az = norm360(S.az + inertia.vaz * dt); S.alt = clamp(S.alt + inertia.valt * dt, -30, 90);
+  const k = Math.exp(-dt * 3.2); inertia.vaz *= k; inertia.valt *= k;
+  if (Math.hypot(inertia.vaz, inertia.valt) < 0.3) inertia = null;
+}
+
+/* ---------- Réalité augmentée ---------- */
+async function toggleAR() {
+  if (S.ar) { stopAR(); return; }
+  const msg = $('#arMsg', root);
+  if (!navigator.mediaDevices?.getUserMedia) { toast('Caméra indisponible sur cet appareil ou ce navigateur (HTTPS requis).'); return; }
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const p = await DeviceOrientationEvent.requestPermission(); if (p !== 'granted') { toast('Accès aux capteurs d’orientation refusé : la réalité augmentée a besoin de la boussole.'); return; }
+    }
+    arStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+  } catch (e) {
+    toast(e && e.name === 'NotAllowedError' ? 'Accès à la caméra refusé. Autorisez la caméra pour utiliser la réalité augmentée.' : 'Impossible d’ouvrir la caméra (' + (e?.name || 'erreur') + ').');
+    return;
+  }
+  const v = $('#skyCam', root); v.srcObject = arStream; v.hidden = false; try { await v.play(); } catch {}
+  S.ar = true; $('#skyWrap', root).classList.add('ar'); $('#arBtn', root).classList.add('on');
+  msg.hidden = false; msg.textContent = 'Réalité augmentée : pointez le téléphone vers le ciel. La carte se superpose à la caméra.';
+  setTimeout(() => { if (msg) msg.hidden = true; }, 5000);
+  if (!S.compass) await toggleCompass();
+}
+function stopAR() {
+  if (arStream) { arStream.getTracks().forEach(t => t.stop()); arStream = null; }
+  const v = $('#skyCam', root); if (v) { v.srcObject = null; v.hidden = true; }
+  S.ar = false; $('#skyWrap', root)?.classList.remove('ar'); $('#arBtn', root)?.classList.remove('on');
+  const msg = $('#arMsg', root); if (msg) msg.hidden = true;
+  stopCompass();
 }

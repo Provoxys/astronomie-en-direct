@@ -26,11 +26,13 @@
     </a>
     <button class="chip loc-chip" id="locBtn" aria-label="Changer de lieu"><span aria-hidden="true">📍</span> <span id="locName">Paris</span></button>
     <div class="clock" id="clock" aria-live="off">--:--</div>
+    <button class="icon-btn" id="soundBtn" aria-pressed="false" title="Fond sonore spatial" aria-label="Activer le fond sonore spatial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="snd-waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path class="snd-off" d="M16.5 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     <button class="icon-btn" id="redBtn" aria-pressed="false" title="Mode vision nocturne (rouge)" aria-label="Mode vision nocturne rouge"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg></button>
     <button class="icon-btn" id="settingsBtn" title="Réglages" aria-label="Réglages"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.6a7 7 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
   </header>
 
   <nav class="sidenav" id="nav" aria-label="Navigation principale">
+    <a href="#direct" data-view="direct"><span class="ni">📡</span><span>En direct</span></a>
     <a href="#ciel" data-view="ciel"><span class="ni">✦</span><span>Ciel en direct</span></a>
     <a href="#soiree" data-view="soiree"><span class="ni">☾</span><span>Ce soir</span></a>
     <a href="#planetes" data-view="planetes"><span class="ni">♃</span><span>Planètes et Lune</span></a>
@@ -40,6 +42,7 @@
     <a href="#systeme" data-view="systeme"><span class="ni">☉</span><span>Système solaire 3D</span></a>
     <a href="#apprendre" data-view="apprendre"><span class="ni">🎓</span><span>Apprendre</span></a>
     <a href="#journal" data-view="journal"><span class="ni">📓</span><span>Journal</span></a>
+    <a href="#defis" data-view="defis"><span class="ni">🏆</span><span>Défis et visite guidée</span></a>
   </nav>
 
   <main id="views" tabindex="-1"></main>
@@ -55,6 +58,8 @@
 
 <div class="more-panel" id="morePanel" hidden>
   <div class="more-grid">
+    <a href="#direct" data-view="direct"><span>📡</span>En direct</a>
+    <a href="#defis" data-view="defis"><span>🏆</span>Défis et visite</a>
     <a href="#evenements" data-view="evenements"><span>📅</span>Événements</a>
     <a href="#catalogue" data-view="catalogue"><span>🔭</span>Catalogue</a>
     <a href="#systeme" data-view="systeme"><span>☉</span>Système solaire 3D</a>
